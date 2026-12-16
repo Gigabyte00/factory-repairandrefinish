@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 
 interface LastUpdatedProps {
@@ -42,6 +43,7 @@ function formatDate(date: string | Date | null | undefined): string {
   if (!date) return '';
   const d = typeof date === 'string' ? new Date(date) : date;
   return d.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -105,7 +107,10 @@ export function LastUpdated({
   updatedLabel = 'Last updated',
   publishedLabel = 'Published',
 }: LastUpdatedProps) {
-  const displayDate = showRelative ? getRelativeTime(date) : formatDate(date);
+  // Cached HTML and the first browser render must agree across time zones and dates.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const displayDate = showRelative && mounted ? getRelativeTime(date) : formatDate(date);
   const isoDate = toISOString(date);
 
   return (
