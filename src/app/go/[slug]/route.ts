@@ -1,3 +1,4 @@
+import { measurementAllowed, referringPage } from '@/lib/reader-measurement';
 import { createHash } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
@@ -150,7 +151,7 @@ async function getSiteAmazonTag(siteId: string): Promise<string | null> {
  * Affiliate Redirect Route - /go/[slug]
  *
  * Logs clicks server-side and issues a proper HTTP 302 redirect to the affiliate URL.
- * Sets __fattr attribution cookie via Set-Cookie header (server-set = ITP-immune, 365-day).
+ * Sets __fattr attribution cookie via Set-Cookie header (optional, 180 days).
  *
  * Uses HTTP 302 (not 200+JS redirect) so Amazon Associates and other affiliate programs
  * can properly track the referral and set attribution cookies.
@@ -169,6 +170,7 @@ export async function GET(
     }
   }
 
+  const allowMeasurement = measurementAllowed(req);
   const { slug } = await params;
   const __clickId = globalThis.crypto.randomUUID(); // click token = offer_clicks.id, stamped as the network sub-id
   const site = getSiteConfig();
@@ -195,7 +197,7 @@ export async function GET(
         res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.headers.set('X-Robots-Tag', 'noindex, nofollow');
         res.headers.set('Referrer-Policy', 'no-referrer-when-downgrade');
-        res.headers.set('Set-Cookie', `__fattr=${attr}; Max-Age=31536000; Path=/; SameSite=Lax; Secure`);
+        if (allowMeasurement) res.headers.set('Set-Cookie', `__fattr=${attr}; Max-Age=15552000; Path=/; SameSite=Lax; Secure`);
         return res;
       }
       if (fb.kind === 'salvage') return amazonSearchRedirect(fb.term, fb.tag);
@@ -242,12 +244,12 @@ export async function GET(
           offer.name.split(/\s*[:\-/(,]/)[0].trim().split(/\s+/).slice(0, 6).join(' ') ||
           offer.name;
         const searchUrl = `https://www.amazon.com/s?k=${encodeURIComponent(searchTerm)}&tag=${amazonTag}`;
-        supabase
+        if (allowMeasurement) void supabase
           .from('offer_clicks')
           .insert({
             offer_id: offer.id,
             site_id: offer.site_id,
-            referrer: (req.headers.get('referer') ?? '').slice(0, 500),
+            referrer: (referringPage(req)).slice(0, 500),
             user_agent: (req.headers.get('user-agent') ?? '').slice(0, 300),
             ip_hash: null,
             utm_source: 'inactive-fallback',
@@ -272,16 +274,16 @@ export async function GET(
     }
 
     // Log click to offer_clicks table — fire-and-forget, don't block the relay response
-    const referrer = req.headers.get('referer') ?? '';
+    const referrer = referringPage(req);
     const userAgent = req.headers.get('user-agent') ?? '';
     const url = new URL(req.url);
-    const ipRaw = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '';
+    const ipRaw = allowMeasurement ? (req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '') : '';
 
     const ipHash = ipRaw
       ? createHash('sha256').update(ipRaw).digest('hex').slice(0, 32)
       : null;
 
-    supabase
+    if (allowMeasurement) void supabase
         .from('offer_clicks')
         .insert({
           id: __clickId,
@@ -305,7 +307,7 @@ export async function GET(
       // to a short string for the history table (which is text-typed).
       const priceUsd = (offer as any).price_usd as number | null | undefined;
       if (priceUsd != null && Number.isFinite(priceUsd)) {
-        (supabase as any)
+        if (allowMeasurement) void (supabase as any)
           .from('offer_price_history')
           .insert({
             offer_id: offer.id,
@@ -330,7 +332,7 @@ export async function GET(
     }
 
     // Build attribution cookie: JSON encoded as base64url
-    // Server-set first-party cookies are NOT subject to Safari ITP's 7-day JS-cookie cap.
+    // Only set this optional cookie with analytics permission.
     const attrPayload = JSON.stringify({
       offer_id: offer.id,
       offer_slug: slug,
@@ -342,11 +344,11 @@ export async function GET(
     // HTTP 302 redirect — proper server-side redirect that Amazon Associates can track.
     // Browsers follow 302s with the Location header, preserving referrer context
     // and allowing Amazon to set its affiliate attribution cookie.
-    const response = NextResponse.redirect(injectClickId(affiliateUrl, __clickId), 302);
+    const response = NextResponse.redirect(allowMeasurement ? injectClickId(affiliateUrl, __clickId) : affiliateUrl, 302);
     response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
     response.headers.set('Referrer-Policy', 'no-referrer-when-downgrade');
-    response.headers.set('Set-Cookie', `__fattr=${attrCookieValue}; Max-Age=31536000; Path=/; SameSite=Lax; Secure`);
+    if (allowMeasurement) response.headers.set('Set-Cookie', `__fattr=${attrCookieValue}; Max-Age=15552000; Path=/; SameSite=Lax; Secure`);
     return response;
   } catch (err) {
     console.error('Link cloaking error:', err);
