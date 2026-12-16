@@ -312,7 +312,13 @@ export default async function BlogPostPage({ params }: PageProps) {
       };
     }
   }
-  const topBuyBoxNode = topBuyBoxOffers.length > 0 ? <TopBuyBox offers={topBuyBoxOffers} postSlug={post.slug} /> : null;
+  const noticeFirst =
+    site.id === '1dffab8a-c514-410e-b061-dd63683f20b0' && (
+      (post.id === '9b09c527-39a9-4929-867f-2121b4d4ccc6' && post.slug === 'howard-restor-a-finish-review')
+    );
+  const topBuyBoxNode = topBuyBoxOffers.length > 0 ? (
+    <TopBuyBox offers={topBuyBoxOffers} postSlug={post.slug} noticeFirst={noticeFirst} />
+  ) : null;
 
   const baseUrl = site.domain ? `https://${site.domain}` : '';
   const breadcrumbItems = [
