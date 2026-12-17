@@ -314,7 +314,8 @@ export default async function BlogPostPage({ params }: PageProps) {
   }
   const noticeFirst =
     site.id === '1dffab8a-c514-410e-b061-dd63683f20b0' && (
-      (post.id === '9b09c527-39a9-4929-867f-2121b4d4ccc6' && post.slug === 'howard-restor-a-finish-review')
+      (post.id === '9b09c527-39a9-4929-867f-2121b4d4ccc6' && post.slug === 'howard-restor-a-finish-review') ||
+      (post.id === '4bbc51a1-279f-49c5-be9a-28a8e7621bae' && post.slug === 'furniture-repair-tool-kit-2026')
     );
   const topBuyBoxNode = topBuyBoxOffers.length > 0 ? (
     <TopBuyBox offers={topBuyBoxOffers} postSlug={post.slug} noticeFirst={noticeFirst} />
